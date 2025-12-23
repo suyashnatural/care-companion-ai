@@ -61,37 +61,68 @@ export interface AnalysisResult {
 
 /**
  * Analyze a medical document using Gemini's multimodal capabilities
+ * Implements fallback strategy: Gemini 3 -> Gemini 2.5 -> Gemini 2.0
  */
 export async function analyzeDocument(
   imageData: string,
   mimeType: string
 ): Promise<string> {
   const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3-flash-preview",
-    // @ts-ignore
-    tools: [{ googleSearch: {} }],
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 4096,
+  const modelsToTry = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"];
+
+  for (const modelName of modelsToTry) {
+    try {
+      console.log(`Attempting analysis with model: ${modelName}`);
+
+      // Configure tools based on model compatibility
+      // gemini-1.5-flash uses 'googleSearchRetrieval', others use 'googleSearch'
+      const tools = [{ googleSearch: {} }];
+
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        // @ts-ignore
+        tools: tools,
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 4096,
+        }
+      });
+
+      const imagePart: Part = {
+        inlineData: {
+          data: imageData,
+          mimeType: mimeType,
+        },
+      };
+
+      const result = await model.generateContent([
+        { text: ANALYSIS_SYSTEM_PROMPT },
+        { text: "Please analyze this medical document and explain it in simple terms:" },
+        imagePart,
+      ]);
+
+      return result.response.text();
+    } catch (error: any) {
+      console.warn(`Model ${modelName} failed:`, error.message);
+
+      const isRateLimit = error.status === 429 ||
+        error.message?.includes("429") ||
+        error.message?.includes("Too Many Requests") ||
+        error.message?.includes("quota");
+
+      const isServerError = error.status === 503 || error.message?.includes("503");
+      const isLastModel = modelName === modelsToTry[modelsToTry.length - 1];
+
+      // If it's the last model OR (not rate limit AND not server error), fail hard
+      if (isLastModel || (!isRateLimit && !isServerError)) {
+        throw error;
+      }
+
+      console.log(`Switching to next fallback model...`);
+      continue;
     }
-  });
-
-  const imagePart: Part = {
-    inlineData: {
-      data: imageData,
-      mimeType: mimeType,
-    },
-  };
-
-  const result = await model.generateContent([
-    { text: ANALYSIS_SYSTEM_PROMPT },
-    { text: "Please analyze this medical document and explain it in simple terms:" },
-    imagePart,
-  ]);
-
-  const response = result.response;
-  return response.text();
+  }
+  throw new Error("All models failed");
 }
 
 /**
@@ -102,39 +133,65 @@ export async function chatAboutDocument(
   documentContext: string
 ): Promise<string> {
   const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3-flash-preview",
-    // @ts-ignore
-    tools: [{ googleSearch: {} }],
-    generationConfig: {
-      temperature: 0.5,
-      maxOutputTokens: 2048,
-    }
-  });
+  const modelsToTry = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"];
 
   // Build the full context including system prompt in the conversation
   const systemContext = `${CHAT_SYSTEM_PROMPT}\n\nContext - Previous document analysis:\n${documentContext}`;
 
-  const chat = model.startChat({
-    history: [
-      {
-        role: "user",
-        parts: [{ text: systemContext }],
-      },
-      {
-        role: "model",
-        parts: [{ text: "I understand. I have the context of your medical document analysis and I'll follow the guidelines. How can I help you understand it better?" }],
-      },
-      ...messages.slice(0, -1).map((msg) => ({
-        role: msg.role,
-        parts: [{ text: msg.content }],
-      })),
-    ],
-  });
+  for (const modelName of modelsToTry) {
+    try {
+      console.log(`Attempting chat with model: ${modelName}`);
 
-  const lastMessage = messages[messages.length - 1];
-  const result = await chat.sendMessage(lastMessage.content);
-  return result.response.text();
+      const tools = [{ googleSearch: {} }];
+
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        // @ts-ignore
+        tools: tools,
+        generationConfig: {
+          temperature: 0.5,
+          maxOutputTokens: 2048,
+        }
+      });
+
+      const chat = model.startChat({
+        history: [
+          {
+            role: "user",
+            parts: [{ text: systemContext }],
+          },
+          {
+            role: "model",
+            parts: [{ text: "I understand. I have the context of your medical document analysis and I'll follow the guidelines. How can I help you understand it better?" }],
+          },
+          ...messages.slice(0, -1).map((msg) => ({
+            role: msg.role,
+            parts: [{ text: msg.content }],
+          })),
+        ],
+      });
+
+      const lastMessage = messages[messages.length - 1];
+      const result = await chat.sendMessage(lastMessage.content);
+      return result.response.text();
+    } catch (error: any) {
+      console.warn(`Chat model ${modelName} failed:`, error.message);
+
+      const isRateLimit = error.status === 429 ||
+        error.message?.includes("429") ||
+        error.message?.includes("Too Many Requests") ||
+        error.message?.includes("quota");
+
+      const isServerError = error.status === 503 || error.message?.includes("503");
+      const isLastModel = modelName === modelsToTry[modelsToTry.length - 1];
+
+      if (isLastModel || (!isRateLimit && !isServerError)) {
+        throw error;
+      }
+      continue;
+    }
+  }
+  throw new Error("All models failed");
 }
 
 /**
@@ -142,20 +199,42 @@ export async function chatAboutDocument(
  */
 export async function analyzeText(text: string): Promise<string> {
   const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3-flash-preview",
-    // @ts-ignore
-    tools: [{ googleSearch: {} }],
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 4096,
+  const modelsToTry = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"];
+
+  for (const modelName of modelsToTry) {
+    try {
+      const tools = [{ googleSearch: {} }];
+
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        // @ts-ignore
+        tools: tools,
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 4096,
+        }
+      });
+
+      const result = await model.generateContent([
+        { text: ANALYSIS_SYSTEM_PROMPT },
+        { text: `Please analyze this medical information and explain it in simple terms:\n\n${text}` },
+      ]);
+
+      return result.response.text();
+    } catch (error: any) {
+      const isRateLimit = error.status === 429 ||
+        error.message?.includes("429") ||
+        error.message?.includes("Too Many Requests") ||
+        error.message?.includes("quota");
+
+      const isServerError = error.status === 503 || error.message?.includes("503");
+      const isLastModel = modelName === modelsToTry[modelsToTry.length - 1];
+
+      if (isLastModel || (!isRateLimit && !isServerError)) {
+        throw error;
+      }
+      continue;
     }
-  });
-
-  const result = await model.generateContent([
-    { text: ANALYSIS_SYSTEM_PROMPT },
-    { text: `Please analyze this medical information and explain it in simple terms:\n\n${text}` },
-  ]);
-
-  return result.response.text();
+  }
+  throw new Error("All models failed");
 }

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafbfc;
+  --background: #f0f4f8;
   --foreground: #1a1a2e;
   --primary: #4f46e5;
   --primary-light: #818cf8;
@@ -10,7 +10,8 @@
   --accent: #10b981;
   --error: #ef4444;
   --warning: #f59e0b;
-  --surface: #ffffff;
+  --surface: rgba(255, 255, 255, 0.7);
+  --glass-border: rgba(255, 255, 255, 0.5);
   --border: #e5e7eb;
 }
 
@@ -33,7 +34,8 @@
     --primary-dark: #4338ca;
     --secondary: #22d3ee;
     --accent: #34d399;
-    --surface: #1a1a2e;
+    --surface: rgba(30, 30, 50, 0.6);
+    --glass-border: rgba(255, 255, 255, 0.1);
     --border: #2d2d44;
   }
 }
@@ -47,6 +49,10 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 10% 20%, rgba(79, 70, 229, 0.1) 0%, transparent 20%),
+    radial-gradient(circle at 90% 80%, rgba(6, 182, 212, 0.1) 0%, transparent 20%);
+  background-attachment: fixed;
 }
 
 /* Custom scrollbar */
@@ -56,11 +62,11 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: rgba(156, 163, 175, 0.5);
   border-radius: 4px;
 }
 
@@ -68,73 +74,95 @@ body {
   background: var(--primary-light);
 }
 
-/* Gradient backgrounds */
-.gradient-bg {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
-}
-
+/* Animated Gradient Text */
 .gradient-text {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+  background: linear-gradient(300deg, var(--primary), var(--secondary), var(--accent));
+  background-size: 200% 200%;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+  animation: gradient-flow 5s ease infinite;
 }
 
-/* Card styles */
+/* Glassmorphism Card */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .card:hover {
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.12);
+  border-color: var(--primary-light);
 }
 
 /* Button styles */
 .btn-primary {
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
   color: white;
-  padding: 12px 24px;
-  border-radius: 12px;
+  padding: 12px 28px;
+  border-radius: 14px;
   font-weight: 600;
-  transition: all 0.2s ease;
+  letter-spacing: 0.5px;
+  transition: all 0.3s ease;
   border: none;
   cursor: pointer;
+  box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
 }
 
 .btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px -10px var(--primary);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 25px rgba(79, 70, 229, 0.4);
+}
+
+.btn-primary:active {
+  transform: translateY(0) scale(0.98);
 }
 
 .btn-primary:disabled {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
   transform: none;
+  background: #9ca3af;
+  box-shadow: none;
 }
 
-/* Upload zone */
+/* Glass Upload zone */
 .upload-zone {
-  border: 2px dashed var(--border);
-  border-radius: 16px;
-  padding: 48px;
+  border: 3px dashed var(--glass-border);
+  border-radius: 24px;
+  padding: 60px 20px;
   text-align: center;
-  transition: all 0.3s ease;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(4px);
 }
 
 .upload-zone:hover,
 .upload-zone.drag-over {
   border-color: var(--primary);
-  background: rgba(79, 70, 229, 0.05);
+  background: rgba(79, 70, 229, 0.08);
+  transform: scale(1.01);
 }
 
-.upload-zone.drag-over {
-  transform: scale(1.02);
+@keyframes gradient-flow {
+  0% {
+    background-position: 0% 50%
+  }
+
+  50% {
+    background-position: 100% 50%
+  }
+
+  100% {
+    background-position: 0% 50%
+  }
 }
 
 /* Animation keyframes */
